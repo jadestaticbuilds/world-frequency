@@ -45,10 +45,20 @@
     background:rgba(10,30,21,.65); border:1px solid rgba(46,230,168,.3);
   }
   #searchInput::placeholder { color:#648a76; }
+  #genreChips{display:flex;gap:6px;overflow-x:auto;padding:8px 2px 2px;scrollbar-width:none}#genreChips::-webkit-scrollbar{display:none}.gchip{flex:0 0 auto;background:rgba(46,230,168,.08);color:#2ee6a8;border:1px solid rgba(46,230,168,.35);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer}
   #searchNote { font-size:11px; color:#8fb8a2; margin:7px 2px 0; min-height:14px; }
   #stage { position:relative; flex:1 1 auto; min-height:0; touch-action:none; }
-  #globe { position:absolute; inset:0; width:100%; height:100%; touch-action:none; display:block; }
-  #markers { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  /* Viz is a fixed full-screen layer so it shows in BOTH tabs: above the
+     globe and the station list, below header/tabs/sheet/player. */
+  #viz { position:fixed; inset:0; width:100%; height:100%; display:none; opacity:1; pointer-events:none; z-index:5; }
+  #globe { position:absolute; inset:0; width:100%; height:100%; touch-action:none; display:block; z-index:1; }
+  #markers { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:6; }
+  header, #searchBar, #tabs, #playerWrap { position:relative; z-index:10; }
+  #vizLabel {
+    position:fixed; top:132px; left:50%; transform:translateX(-50%); z-index:6; pointer-events:none;
+    display:none; font-size:10.5px; font-weight:700; letter-spacing:2px; color:#032117; white-space:nowrap;
+    background:#2ee6a8; border-radius:999px; padding:6px 13px; box-shadow:0 0 16px rgba(46,230,168,.55);
+  }
   .marker {
     position:absolute; transform:translate(-50%,-50%); pointer-events:auto;
     background:none; border:none; cursor:pointer; text-align:center; padding:6px;
@@ -163,7 +173,9 @@
   #status { font-size:11.5px; color:#8fd8b8; margin-top:9px; min-height:15px; }
   #status.err { color:#ff9d8a; }
 
-  /* Two-tab layout: Globe (stage + station sheet) and Stations (country list). */
+  /* Three-tab layout: Globe, Stations (country list), Genres (genre list). */
+  #genreList .genreCard .fq small { text-align:right; }
+  #backBtn3 { background:none; border:none; color:#2ee6a8; font-size:14px; font-weight:700; cursor:pointer; padding:4px 0 10px; }
   #tabs { display:flex; gap:8px; padding:2px 18px 10px; }
   .tabbtn {
     flex:1; padding:11px 0; border-radius:14px; cursor:pointer; font-size:13.5px; font-weight:700; letter-spacing:1.6px;
@@ -173,7 +185,7 @@
   .tabbtn.on { background:#2ee6a8; color:#032117; border-color:#2ee6a8; }
   #globeTab { flex:1; display:flex; flex-direction:column; position:relative; min-height:0; }
   #globeHint {
-    position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:3; pointer-events:none;
+    position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:6; pointer-events:none;
     font-size:10.5px; letter-spacing:1.8px; color:#b7d9c7; white-space:nowrap;
     background:rgba(3,13,9,.6); border:1px solid rgba(46,230,168,.22); border-radius:999px; padding:6px 13px;
   }
@@ -226,17 +238,17 @@
     #sheet { width:100%; max-width:980px; left:50%; transform:translateX(-50%); }
     main { padding:18px 24px 14px; }
     #luckyBtn { display:block; max-width:520px; margin-left:auto; margin-right:auto; }
-    #cityList, #favBlock, #stationList, #searchResults {
+    #cityList, #favBlock, #stationList, #searchResults, #genreList, #genreStations {
       display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:9px;
     }
-    #cityList .region, #favBlock .region { grid-column:1 / -1; }
-    #cityList .cityCard, #favBlock .stRow, #stationList .stRow, #searchResults .stRow { margin-bottom:0; }
+    #cityList .region, #favBlock .region, #genreList .region { grid-column:1 / -1; }
+    #cityList .cityCard, #favBlock .stRow, #stationList .stRow, #searchResults .stRow, #genreList .cityCard, #genreStations .stRow { margin-bottom:0; }
     #cityList .stSub { grid-column:1 / -1; }
   }
   @media (min-width: 1280px) {
     header, #searchBar, #tabs, main, #playerWrap { max-width:1180px; }
     #sheet { max-width:1180px; }
-    #cityList, #favBlock, #stationList, #searchResults {
+    #cityList, #favBlock, #stationList, #searchResults, #genreList, #genreStations {
       grid-template-columns:repeat(3, minmax(0, 1fr));
     }
   }
@@ -248,16 +260,19 @@
   <button id="searchBtn">Search</button>
 </header>
 <div id="searchBar" hidden>
-  <input id="searchInput" type="search" placeholder="Search any station or city in the world" autocomplete="off">
-  <div id="searchNote">Searches a live worldwide directory of stations.</div>
+  <input id="searchInput" type="search" placeholder="Search station, city, or genre — try house" autocomplete="off">
+  <div id="genreChips"></div>
+  <div id="searchNote">Searches this dial plus a live worldwide directory. Try a genre: house, techno, ambient…</div>
 </div>
 <nav id="tabs">
   <button id="tabGlobeBtn" class="tabbtn on" type="button">Globe</button>
   <button id="tabListBtn" class="tabbtn" type="button">Stations</button>
+  <button id="tabGenreBtn" class="tabbtn" type="button">Genres</button>
 </nav>
 <div id="globeTab">
   <section id="stage">
-    <canvas id="globe"></canvas>
+    <canvas id="viz"></canvas><canvas id="globe"></canvas>
+    <div id="vizLabel">VIZ · BLOOM</div>
     <div id="markers"></div>
     <div id="globeHint">DRAG TO SPIN · TAP A CITY</div>
     <div id="band"><div id="bandTicks"></div><div id="needle"></div></div>
@@ -278,6 +293,15 @@
     <div id="favBlock"></div>
     <div id="cityList"></div>
   </div>
+  <div id="genreView" hidden>
+    <div class="panelTitle">Browse by genre \u00b7 tap one to open its stations</div>
+    <div id="genreList"></div>
+  </div>
+  <div id="genreStationsView" hidden>
+    <button id="backBtn3" type="button">&#8592; Genres</button>
+    <div class="panelTitle" id="genreStationsTitle">Genre</div>
+    <div id="genreStations"></div>
+  </div>
   <div id="searchView" hidden>
     <button id="backBtn2">&#8592; Back</button>
     <div class="panelTitle">Search results</div>
@@ -295,7 +319,7 @@
         <div id="eq"><i></i><i></i><i></i><i></i><i></i></div>
       </div>
       <div id="pctl">
-        <input type="range" id="vol" min="0" max="1" step="0.05" value="0.9">
+        <button id="vizBtn" type="button" style="background:rgba(46,230,168,.08);color:#2ee6a8;border:1px solid rgba(46,230,168,.35);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;margin-right:8px">Viz Off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.9">
       </div>
     </div>
     <div id="status"></div>
@@ -749,6 +773,30 @@ addStation("Mumbai", { name:"Bollywood Gaane Purane", genre:"World", urls:["http
 addStation("Munich", { name:"Rock Antenne Punk Rock", genre:"Punk", urls:["http://s8-webradio.rockantenne.de/punkrock.aac"] });
 CITIES.forEach(c => c.stations.forEach(s => { s.city = c.name; if (!s.key) s.key = c.name + "|" + s.name; }));
 ALL_STATIONS.push(...CITIES.flatMap(c => c.stations.filter(s => !ALL_STATIONS.includes(s))));
+// --- preview deepening Dec 16 2026: George's lanes (streams verified Dec 16) ---
+addStation("San Francisco", { name:"SomaFM Beat Blender", genre:"House", np:"soma:beatblender", urls:["https://ice2.somafm.com/beatblender-128-mp3","https://ice1.somafm.com/beatblender-128-mp3"] });
+addStation("San Francisco", { name:"SomaFM Vaporwaves", genre:"Synthwave", np:"soma:vaporwaves", urls:["https://ice2.somafm.com/vaporwaves-128-mp3","https://ice1.somafm.com/vaporwaves-128-mp3"] });
+addStation("San Francisco", { name:"SomaFM Drone Zone", genre:"Ambient", np:"soma:dronezone", urls:["https://ice2.somafm.com/dronezone-128-mp3","https://ice1.somafm.com/dronezone-128-mp3"] });
+addStation("San Francisco", { name:"SomaFM Deep Space One", genre:"Ambient", np:"soma:deepspaceone", urls:["https://ice2.somafm.com/deepspaceone-128-mp3","https://ice1.somafm.com/deepspaceone-128-mp3"] });
+addStation("San Francisco", { name:"SomaFM Suburbs of Goa", genre:"Downtempo", np:"soma:suburbsofgoa", urls:["https://ice2.somafm.com/suburbsofgoa-128-mp3","https://ice1.somafm.com/suburbsofgoa-128-mp3"] });
+addStation("London", { name:"Bassdrive", genre:"Drum & Bass", urls:["https://bassdrive.radioca.st/stream"] });
+addStation("Los Angeles", { name:"Nightride FM", genre:"Synthwave", urls:["https://stream.nightride.fm/nightride.mp3"] });
+ALL_STATIONS.push(...CITIES.flatMap(c => c.stations.filter(s => !ALL_STATIONS.includes(s))));
+// --- lane fill Dec 16 2026: tech house/minimal, liquid DnB, lofi, hip hop, reggaeton (streams verified Dec 16, curl browser UA, no Referer, audio bytes) ---
+addStation("Mannheim", { name:"Sunshine Live Tech House", genre:"Tech House", urls:["https://stream.sunshine-live.de/sp4/mp3-192/stream.sunshine-live.de/"] });
+addStation("Berlin", { name:"Technolovers Techhouse", genre:"Tech House", urls:["https://stream.technolovers.fm/techhouse"] });
+addStation("Berlin", { name:"Technolovers Minimal", genre:"Tech House", urls:["https://stream.technolovers.fm/minimal"] });
+addStation("Zurich", { name:"Traxx FM Tech Minimal", genre:"Tech House", urls:["https://traxx020.ice.infomaniak.ch/traxx020-low.mp3"] });
+addStation("Paris", { name:"cyb.rip Radio", genre:"Drum & Bass", urls:["https://cyb.rip/radio/stream"] });
+addStation("Berlin", { name:"REYFM Lofi", genre:"Lofi", urls:["https://listen.reyfm.de/lofi_320kbps.mp3"] });
+addStation("Berlin", { name:"I Love Chillhop", genre:"Lofi", urls:["https://streams.ilovemusic.de/iloveradio17.mp3"] });
+addStation("New York", { name:"181.FM Old School HipHop", genre:"Hip Hop", urls:["https://listen.181fm.com/181-oldschool_128k.mp3"] });
+addStation("Los Angeles", { name:"GotRadio Hip Hop Stop", genre:"Hip Hop", urls:["https://pureplay.cdnstream1.com/6041_128.mp3"] });
+addStation("Paris", { name:"Latina Reggaeton", genre:"Reggaeton", urls:["https://latinareggaeton.ice.infomaniak.ch/latinareggaeton.mp3"] });
+addStation("Medellín", { name:"Mix 89.9 Medellín", genre:"Reggaeton", urls:["https://playerservices.streamtheworld.com/api/livestream-redirect/MIX_MEDELLINAAC.aac"] });
+addStation("Santo Domingo", { name:"Top Urbano", genre:"Reggaeton", urls:["https://radio.dominiserver.com/proxy/topurbano?mp=/stream"] });
+ALL_STATIONS.push(...CITIES.flatMap(c => c.stations.filter(s => !ALL_STATIONS.includes(s))));
+
 
 /* ---------------- globe ---------------- */
 const stage = document.getElementById('stage');
@@ -909,32 +957,48 @@ const globeTab = document.getElementById('globeTab');
 const sheet = document.getElementById('sheet');
 const tabGlobeBtn = document.getElementById('tabGlobeBtn');
 const tabListBtn = document.getElementById('tabListBtn');
+const tabGenreBtn = document.getElementById('tabGenreBtn');
+const genreView = document.getElementById('genreView');
+const genreStationsView = document.getElementById('genreStationsView');
 let view = 'home', tab = 'globe', currentCity = -1, genreFilter = 'All';
 function setTab(t){
   tab = t;
   globeTab.style.display = t === 'globe' ? 'flex' : 'none';
-  panel.style.display = t === 'list' ? 'block' : 'none';
+  panel.style.display = t === 'globe' ? 'none' : 'block';
   tabGlobeBtn.classList.toggle('on', t === 'globe');
   tabListBtn.classList.toggle('on', t === 'list');
+  tabGenreBtn.classList.toggle('on', t === 'genres');
   if (t === 'globe') fitCanvas();
 }
 function show(v){
   view = v;
   if (v === 'city'){ sheet.hidden = false; setTab('globe'); }
+  else if (v === 'genres' || v === 'genreStations'){
+    sheet.hidden = true;
+    homeView.hidden = true;
+    searchView.hidden = true;
+    genreView.hidden = v !== 'genres';
+    genreStationsView.hidden = v !== 'genreStations';
+    setTab('genres');
+  }
   else {
     sheet.hidden = true;
     homeView.hidden = v !== 'home';
     searchView.hidden = v !== 'search';
+    genreView.hidden = true;
+    genreStationsView.hidden = true;
     setTab('list');
   }
   panel.scrollTop = 0;
 }
 tabGlobeBtn.addEventListener('click', () => setTab('globe'));
 tabListBtn.addEventListener('click', () => {
-  if (view === 'city'){ view = 'home'; homeView.hidden = false; searchView.hidden = true; }
+  if (view === 'city' || view === 'genres' || view === 'genreStations' || view === 'search') show('home');
   sheet.hidden = true;
   setTab('list');
 });
+tabGenreBtn.addEventListener('click', () => { renderGenres(); show('genres'); });
+document.getElementById('backBtn3').addEventListener('click', () => { renderGenres(); show('genres'); });
 let favs = [];
 try { favs = JSON.parse(localStorage.getItem('wf_favs_v1') || '[]'); } catch(e){ favs = []; }
 function isFav(st){ return favs.some(f => f.key === st.key); }
@@ -1052,6 +1116,8 @@ function renderCity(){
 function renderPanelBits(){
   if (view === 'home') renderHome();
   else if (view === 'city') renderCity();
+  else if (view === 'genreStations' && currentGenre) renderGenreStations(currentGenre);
+  else if (view === 'genres') renderGenres();
   document.querySelectorAll('.stRow').forEach(r =>
     r.classList.toggle('playing', !!(current && current.key === r.dataset.key)));
 }
@@ -1071,6 +1137,53 @@ document.getElementById('luckyBtn').addEventListener('click', () => {
   selectCity(ci, true);
   playStation(st);
 });
+
+/* ---------------- genres tab ----------------
+   Genre list = curated GENRES (George's lanes first) + every other catalog
+   genre. A station matches a genre when its catalog genre equals it or its
+   search tags contain it, so stations can appear under several genres. */
+let currentGenre = null;
+function genreStations(g){
+  const q = g.toLowerCase();
+  const seen = new Set(); const out = [];
+  ALL_STATIONS.forEach(st => {
+    if ((st.genre === g || stationTags(st).includes(q)) && !seen.has(st.key || st.name)){
+      seen.add(st.key || st.name); out.push(st);
+    }
+  });
+  return out;
+}
+function allGenres(){
+  const rest = [...new Set(ALL_STATIONS.map(s => s.genre).filter(Boolean))]
+    .filter(g => !GENRES.includes(g))
+    .sort((a, b) => genreStations(b).length - genreStations(a).length || a.localeCompare(b));
+  return [...GENRES, ...rest];
+}
+function renderGenres(){
+  const list = document.getElementById('genreList');
+  list.innerHTML = '';
+  const laneHead = document.createElement('div'); laneHead.className = 'region'; laneHead.textContent = 'Your lanes';
+  list.appendChild(laneHead);
+  allGenres().forEach((g, i) => {
+    if (i === GENRES.length){
+      const h = document.createElement('div'); h.className = 'region'; h.textContent = 'Everything else on the dial';
+      list.appendChild(h);
+    }
+    const n = genreStations(g).length;
+    const b = document.createElement('button');
+    b.className = 'cityCard genreCard glass'; b.type = 'button';
+    b.innerHTML = '<span><span class="nm"></span><span class="ct"><br>' + n + (n === 1 ? ' station' : ' stations') + '</span></span><span class="car">\u25b8</span>';
+    b.querySelector('.nm').textContent = g;
+    b.addEventListener('click', () => { currentGenre = g; renderGenreStations(g); show('genreStations'); });
+    list.appendChild(b);
+  });
+}
+function renderGenreStations(g){
+  document.getElementById('genreStationsTitle').textContent = g + ' \u00b7 ' + genreStations(g).length + ' stations';
+  const list = document.getElementById('genreStations');
+  list.innerHTML = '';
+  genreStations(g).forEach(st => list.appendChild(stationRow(st)));
+}
 
 /* ---------------- player ---------------- */
 const audio = document.getElementById('audio');
@@ -1273,21 +1386,60 @@ searchBtn.addEventListener('click', () => {
   if (open) searchInput.focus();
   else show(currentCity >= 0 ? 'city' : 'home');
 });
+/* ---- genre tags: coarse catalog genre + specific tags per station ---- */
+const GENRE_TAGS = {
+ "Ibiza Global Radio":"house tech house dance","Ibiza Sonica":"house tech house dance",
+ "Frisky Radio":"house progressive house dance","SomaFM Beat Blender":"house deep house dance",
+ "Radio FG":"house dance edm","Sunshine Live Techno":"techno dance","Rinse FM":"uk garage grime dance bass",
+ "BBC Radio 1 Dance":"dance edm house","Capital Dance":"dance edm house","SLAM!":"dance edm house",
+ "LOS40 Dance":"dance edm","Radio Record":"dance edm house","Kiss FM Ukraine":"dance edm house",
+ "Radio M2O":"dance edm house","SomaFM The Trip":"psytrance trance dance","Select Radio":"house dance",
+ "SomaFM Groove Salad":"ambient downtempo chill","SomaFM cliqhop":"idm electronic ambient",
+ "SomaFM Drone Zone":"ambient drone","SomaFM Deep Space One":"ambient space",
+ "SomaFM Suburbs of Goa":"downtempo ambient world","SomaFM Vaporwaves":"synthwave vaporwave",
+ "Bassdrive":"drum & bass dnb jungle","Nightride FM":"synthwave retrowave",
+ "SomaFM Fluid":"hip hop lofi chill","SomaFM Sonic Universe":"jazz avant-garde",
+ "Sunshine Live Tech House":"tech house minimal house dance","Technolovers Techhouse":"tech house minimal deep tech house dance",
+ "Technolovers Minimal":"minimal tech house tech minimal house","Traxx FM Tech Minimal":"minimal techno tech minimal tech house",
+ "cyb.rip Radio":"liquid drum & bass liquid dnb dnb jungle","REYFM Lofi":"lofi lo-fi chill beats",
+ "I Love Chillhop":"lofi lo-fi chillhop hip hop chill","181.FM Old School HipHop":"hip hop old school r&b rap",
+ "GotRadio Hip Hop Stop":"hip hop rap","Latina Reggaeton":"reggaeton latin urbano",
+ "Mix 89.9 Medellín":"reggaeton urbano latin","Top Urbano":"reggaeton urbano hip hop latin"
+};
+const GENRE_SYN = { dnb:"drum & bass", "drum and bass":"drum & bass", edm:"dance", chill:"ambient downtempo", lofi:"lo-fi hip hop ambient", "lo-fi":"lofi hip hop", techhouse:"tech house", deephouse:"deep house" };
+function stationTags(st){ return ((st.genre||"")+" "+(GENRE_TAGS[st.name]||"")).toLowerCase(); }
+const GENRES = ["House","Tech House","Techno","Dance","Ambient","Downtempo","Drum & Bass","Synthwave","Lofi","Jazz","Hip Hop","Reggaeton","Reggae","Classical","Pop","Soul","Salsa"];
+const chipsEl = document.getElementById('genreChips');
+GENRES.forEach(g => { const b=document.createElement('button'); b.className='gchip'; b.type='button'; b.textContent=g;
+  b.addEventListener('click',()=>{ searchInput.value=g; searchInput.dispatchEvent(new Event('input')); }); chipsEl.appendChild(b); });
+
 let searchSeq = 0;
 searchInput.addEventListener('input', () => {
-  const q = searchInput.value.trim();
+  const q0 = searchInput.value.trim().toLowerCase();
   const seq = ++searchSeq;
-  if (q.length < 3){ searchNote.textContent = 'Searches a live worldwide directory of stations.'; return; }
-  searchNote.textContent = 'Searching the world…';
+  if (q0.length < 3){ searchNote.textContent = 'Searches this dial plus a live worldwide directory. Try a genre: house, techno, ambient…'; return; }
+  const q = GENRE_SYN[q0] || q0;
+  /* local dial first: name / city / genre / tags */
+  const seen = new Set(); const local = [];
+  ALL_STATIONS.forEach(st => {
+    const hay = (st.name+" "+(st.city||"")+" "+stationTags(st)).toLowerCase();
+    if (hay.includes(q) && !seen.has(st.key||st.name)){ seen.add(st.key||st.name); local.push(st); }
+  });
+  searchResults.innerHTML = '';
+  local.forEach(st => searchResults.appendChild(stationRow(st)));
+  if (local.length){ searchNote.textContent = local.length + ' on this dial for "' + q0 + '". Searching the world for more…'; show('search'); }
+  else searchNote.textContent = 'Searching the world…';
   const hosts = ['https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
-  const query = '/json/stations/search?name=' + encodeURIComponent(q) + '&hidebroken=true&order=votes&reverse=true&limit=30';
-  const attempt = hi => fetch(hosts[hi] + query).then(r => r.json()).catch(() => { if (hi + 1 < hosts.length) return attempt(hi + 1); throw new Error('directory unreachable'); });
-  attempt(0).then(rows => {
+  const query = '/json/stations/search?tag=' + encodeURIComponent(q) + '&hidebroken=true&order=votes&reverse=true&limit=30';
+  const nameQuery = '/json/stations/search?name=' + encodeURIComponent(q0) + '&hidebroken=true&order=votes&reverse=true&limit=20';
+  const attempt = (hi,path) => fetch(hosts[hi] + path).then(r => r.json()).catch(() => { if (hi + 1 < hosts.length) return attempt(hi + 1,path); return []; });
+  Promise.all([attempt(0,query), attempt(0,nameQuery)]).then(([tagRows,nameRows]) => {
     if (seq !== searchSeq) return;
-    searchResults.innerHTML = '';
-    if (!rows.length){ searchNote.textContent = 'No stations matched that. Try a station name, a city, or a style like "jazz".'; show('search'); return; }
-    searchNote.textContent = rows.length + ' stations found. Tap one to play it.';
-    rows.forEach(rw => {
+    const rows = []; const urls = new Set(local.flatMap(st=>st.urls||[]));
+    [...tagRows,...nameRows].forEach(rw=>{ const u=rw.url_resolved||rw.url; if(u&&!urls.has(u)){urls.add(u);rows.push(rw);} });
+    if (!local.length && !rows.length){ searchNote.textContent = 'No stations matched that. Try a station name, a city, or a genre like "house".'; show('search'); return; }
+    searchNote.textContent = (local.length ? local.length + ' on this dial' : '') + (local.length&&rows.length?' + ':'') + (rows.length ? rows.length + ' worldwide' : '') + ' for "' + q0 + '". Tap one to play it.';
+    rows.slice(0,40).forEach(rw => {
       const tag = (rw.tags || '').split(',')[0];
       const st = {
         name: rw.name, genre: tag ? tag[0].toUpperCase() + tag.slice(1) : 'Radio',
@@ -1299,8 +1451,94 @@ searchInput.addEventListener('input', () => {
       searchResults.appendChild(stationRow(st));
     });
     show('search');
-  }).catch(() => { if (seq === searchSeq) searchNote.textContent = 'The station directory did not answer. Check your connection and try again.'; });
+  }).catch(() => { if (seq === searchSeq && !local.length) searchNote.textContent = 'The station directory did not answer. Check your connection and try again.'; });
 });
+
+
+/* ---- preview visualizer: Bloom / Particles / Mic, drawn ABOVE the globe.
+   Streams are cross-origin without CORS, so no analyser on the stream
+   (setting crossOrigin would break playback). Bloom/Particles are procedural,
+   driven by playback state with a pseudo-beat; Mic mode (third tap) uses
+   the microphone for true reactivity, nothing recorded. ---- */
+(function(){
+  const cv=document.getElementById('viz'), cx=cv.getContext('2d');
+  const btn=document.getElementById('vizBtn');
+  const label=document.getElementById('vizLabel');
+  let mode='off', micAn=null, micStream=null, micCtx=null;
+  const parts=Array.from({length:260},()=>({a:Math.random()*6.283,r:Math.random(),s:.2+Math.random()*.8,h:140+Math.random()*60}));
+  function size(){
+    const d=Math.min(devicePixelRatio||1,1.5);
+    const w=cv.clientWidth, h=cv.clientHeight;
+    if(w&&h){ cv.width=Math.round(w*d); cv.height=Math.round(h*d); }
+  }
+  addEventListener('resize',size);
+  function setMode(m){
+    mode=m;
+    const names={off:'Viz Off',bloom:'Viz Bloom',particles:'Viz Particles',mic:'Viz Mic'};
+    btn.textContent=names[m];
+    if(m==='off'){
+      cv.style.display='none'; label.style.display='none';
+      if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;micAn=null;}
+      if(micCtx){micCtx.close().catch(()=>{});micCtx=null;}
+      cx.clearRect(0,0,cv.width,cv.height);
+    } else {
+      cv.style.display='block'; size();
+      label.textContent='VIZ \u00b7 '+m.toUpperCase();
+      label.style.display='block';
+    }
+  }
+  btn.addEventListener('click',async()=>{
+    if(mode==='off'){ setMode('bloom'); return; }
+    if(mode==='bloom'){ setMode('particles'); return; }
+    if(mode==='particles'){
+      try{
+        micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+        micCtx=new (window.AudioContext||window.webkitAudioContext)();
+        micAn=micCtx.createAnalyser(); micAn.fftSize=256;
+        micCtx.createMediaStreamSource(micStream).connect(micAn);
+        setMode('mic');
+      }catch(e){ setMode('off'); }
+      return;
+    }
+    setMode('off');
+  });
+  const freq=new Uint8Array(128);
+  function frame(t){
+    requestAnimationFrame(frame);
+    if(mode==='off') return;
+    if(!cv.width||!cv.height){ size(); if(!cv.width) return; }
+    const W=cv.width,H=cv.height,cxp=W/2,cyp=H/2,R=Math.min(W,H)*.5;
+    const playing=!audio.paused;
+    let level=playing?.6+.4*Math.pow(Math.max(0,Math.sin(t*.0021)),3):.35+.15*Math.sin(t*.0006);
+    if(mode==='mic'&&micAn){micAn.getByteFrequencyData(freq);let sm=0;for(let i=2;i<40;i++)sm+=freq[i];level=Math.max(.15,Math.min(1,sm/38/140));}
+    /* fade trails toward transparent so the globe stays visible underneath */
+    cx.globalCompositeOperation='destination-out';
+    cx.fillStyle='rgba(0,0,0,.18)';cx.fillRect(0,0,W,H);
+    cx.globalCompositeOperation='lighter';
+    if(mode==='bloom'||mode==='mic'){
+      for(let layer=0;layer<4;layer++){
+        cx.beginPath();
+        const rot=t*.00006*(layer%2?-1:1)+layer*1.7, petals=6+layer*2;
+        for(let i=0;i<=160;i++){const a=i/160*6.283;
+          const rr=R*(.52+.34*level+layer*.07)*(1+.30*Math.sin(a*petals+rot*8)*level);
+          const x=cxp+Math.cos(a+rot)*rr,y=cyp+Math.sin(a+rot)*rr*.86;
+          i?cx.lineTo(x,y):cx.moveTo(x,y);}
+        cx.closePath();
+        cx.strokeStyle=`hsla(${148+layer*24},90%,${58+level*18}%,${.45+level*.4})`;
+        cx.lineWidth=2.2;cx.shadowColor='rgba(46,230,168,.8)';cx.shadowBlur=12;cx.stroke();cx.shadowBlur=0;
+      }
+      cx.beginPath();cx.arc(cxp,cyp,R*.16*(1+.5*level),0,6.283);
+      cx.fillStyle=`hsla(160,90%,65%,${.10+level*.18})`;cx.fill();
+    } else {
+      for(const q of parts){ q.a+=.0022*q.s*(1+level*2); q.r+=.0011*q.s*(0.4+level); if(q.r>1)q.r=0;
+        const x=cxp+Math.cos(q.a)*q.r*R*1.15, y=cyp+Math.sin(q.a)*q.r*R*.98;
+        cx.fillStyle=`hsla(${q.h},90%,68%,${.85*(1-q.r)*(.35+level)})`;
+        cx.beginPath();cx.arc(x,y,1.8+level*2.6,0,6.283);cx.fill(); }
+    }
+    cx.globalCompositeOperation='source-over';
+  }
+  requestAnimationFrame(frame);
+})();
 
 /* ---------------- go ---------------- */
 setTab('globe');
