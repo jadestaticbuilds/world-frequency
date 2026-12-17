@@ -1231,6 +1231,18 @@ function failover(seq){
 function loadUrl(seq){
   const url = current.urls[urlIdx];
   loadSeq = seq;
+  // Capture this load's sequence + URL in a per-load error handler (replacing
+  // the previous load's). A stale error from an earlier station must not read
+  // the mutable global loadSeq, which by then points at the new station.
+  let errorHandled = false;
+  audio.onerror = () => {
+    if (errorHandled || seq !== playSeq || !current || !audio.error) return;
+    let capturedSrc = url;
+    try { capturedSrc = new URL(url, location.href).href; } catch(e){}
+    if (audio.currentSrc && audio.currentSrc !== capturedSrc) return;
+    errorHandled = true;
+    failover(seq);
+  };
   clearTimeout(watchdog); clearTimeout(slowTimer);
   watchdog = setTimeout(() => failover(seq), 15000);
   slowTimer = setTimeout(() => {
@@ -1284,7 +1296,7 @@ audio.addEventListener('playing', () => {
   if (current){ setStatus('Live · ' + current.name + (current.city ? ' · ' + current.city : '')); startNp(current); }
 });
 audio.addEventListener('pause', () => { if (loadSeq !== playSeq || !audio.paused) return; setPlayingUI(false); stopNp(); });
-audio.addEventListener('error', () => { if (current && audio.src && loadSeq === playSeq && audio.error) failover(loadSeq); });
+/* audio error handling is per-load: see audio.onerror installed in loadUrl() */
 audio.addEventListener('waiting', () => { if (current && loadSeq === playSeq) setStatus('Buffering ' + current.name + '…'); });
 document.getElementById('vol').addEventListener('input', e => { audio.volume = parseFloat(e.target.value); });
 audio.volume = 0.9;
