@@ -1022,6 +1022,10 @@ function initials(name){
   if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
 }
+function httpsUrl(u){
+  if (typeof u !== 'string') return null;
+  try { const p = new URL(u.trim()); return p.protocol === 'https:' ? p.href : null; } catch(e){ return null; }
+}
 function stationRow(st){
   const r = document.createElement('div');
   r.className = 'stRow glass' + (current && current.key === st.key ? ' playing' : '');
@@ -1030,9 +1034,10 @@ function stationRow(st){
   const tile = document.createElement('span');
   tile.className = 'tile g-' + (st.genre || 'Modern').replace(/\s+/g, '');
   tile.textContent = initials(st.name);
-  if (st.favicon){
+  const fav = httpsUrl(st.favicon);
+  if (fav){
     const img = document.createElement('img');
-    img.src = st.favicon; img.alt = ''; img.loading = 'lazy';
+    img.src = fav; img.alt = ''; img.loading = 'lazy';
     img.addEventListener('error', () => img.remove());
     tile.appendChild(img);
   }
@@ -1193,7 +1198,7 @@ const npMeta = document.getElementById('npMeta');
 const npTrack = document.getElementById('npTrack');
 const eq = document.getElementById('eq');
 const playBtn = document.getElementById('playBtn');
-let current = null, hls = null, playSeq = 0, urlIdx = 0, watchdog = null, urlRetries = 0, slowTimer = null, deadStream = false;
+let current = null, hls = null, playSeq = 0, loadSeq = 0, urlIdx = 0, watchdog = null, urlRetries = 0, slowTimer = null, deadStream = false;
 function setStatus(msg, isErr){
   statusEl.textContent = msg || '';
   statusEl.classList.toggle('err', !!isErr);
@@ -1225,6 +1230,7 @@ function failover(seq){
 }
 function loadUrl(seq){
   const url = current.urls[urlIdx];
+  loadSeq = seq;
   clearTimeout(watchdog); clearTimeout(slowTimer);
   watchdog = setTimeout(() => failover(seq), 15000);
   slowTimer = setTimeout(() => {
@@ -1264,20 +1270,22 @@ function togglePlay(){
   if (!current){ setStatus('Pick a city, then a station, and it plays.'); return; }
   if (deadStream){ playStation(current); return; }
   if (audio.paused){
+    const seq = playSeq;
     const p = audio.play();
-    if (p && p.catch) p.catch(() => setStatus('Could not resume. Tap the station again.', true));
+    if (p && p.catch) p.catch(() => { if (seq === playSeq) setStatus('Could not resume. Tap the station again.', true); });
   } else audio.pause();
 }
 playBtn.addEventListener('click', togglePlay);
 audio.addEventListener('playing', () => {
+  if (loadSeq !== playSeq || audio.paused) return;
   clearTimeout(watchdog); clearTimeout(slowTimer);
   deadStream = false; urlRetries = 0;
   setPlayingUI(true);
   if (current){ setStatus('Live · ' + current.name + (current.city ? ' · ' + current.city : '')); startNp(current); }
 });
-audio.addEventListener('pause', () => { setPlayingUI(false); stopNp(); });
-audio.addEventListener('error', () => { if (current && audio.src) failover(playSeq); });
-audio.addEventListener('waiting', () => { if (current) setStatus('Buffering ' + current.name + '…'); });
+audio.addEventListener('pause', () => { if (loadSeq !== playSeq || !audio.paused) return; setPlayingUI(false); stopNp(); });
+audio.addEventListener('error', () => { if (current && audio.src && loadSeq === playSeq && audio.error) failover(loadSeq); });
+audio.addEventListener('waiting', () => { if (current && loadSeq === playSeq) setStatus('Buffering ' + current.name + '…'); });
 document.getElementById('vol').addEventListener('input', e => { audio.volume = parseFloat(e.target.value); });
 audio.volume = 0.9;
 function updateMediaSession(trackText){
@@ -1436,7 +1444,7 @@ searchInput.addEventListener('input', () => {
   Promise.all([attempt(0,query), attempt(0,nameQuery)]).then(([tagRows,nameRows]) => {
     if (seq !== searchSeq) return;
     const rows = []; const urls = new Set(local.flatMap(st=>st.urls||[]));
-    [...tagRows,...nameRows].forEach(rw=>{ const u=rw.url_resolved||rw.url; if(u&&!urls.has(u)){urls.add(u);rows.push(rw);} });
+    [...tagRows,...nameRows].forEach(rw=>{ const u=httpsUrl(rw.url_resolved)||httpsUrl(rw.url); if(u&&!urls.has(u)){urls.add(u);rw._url=u;rows.push(rw);} });
     if (!local.length && !rows.length){ searchNote.textContent = 'No stations matched that. Try a station name, a city, or a genre like "house".'; show('search'); return; }
     searchNote.textContent = (local.length ? local.length + ' on this dial' : '') + (local.length&&rows.length?' + ':'') + (rows.length ? rows.length + ' worldwide' : '') + ' for "' + q0 + '". Tap one to play it.';
     rows.slice(0,40).forEach(rw => {
@@ -1444,9 +1452,9 @@ searchInput.addEventListener('input', () => {
       const st = {
         name: rw.name, genre: tag ? tag[0].toUpperCase() + tag.slice(1) : 'Radio',
         city: rw.state || rw.country || 'Worldwide',
-        urls: [rw.url_resolved || rw.url], hls: (rw.url_resolved || '').indexOf('.m3u8') >= 0,
-        favicon: rw.favicon || null,
-        key: 'search|' + (rw.url_resolved || rw.url)
+        urls: [rw._url], hls: rw._url.indexOf('.m3u8') >= 0,
+        favicon: httpsUrl(rw.favicon),
+        key: 'search|' + rw._url
       };
       searchResults.appendChild(stationRow(st));
     });
@@ -1492,7 +1500,9 @@ searchInput.addEventListener('input', () => {
     if(mode==='bloom'){ setMode('particles'); return; }
     if(mode==='particles'){
       try{
-        micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+        const granted=await navigator.mediaDevices.getUserMedia({audio:true});
+        if(mode!=='particles'){ granted.getTracks().forEach(t=>t.stop()); return; }
+        micStream=granted;
         micCtx=new (window.AudioContext||window.webkitAudioContext)();
         micAn=micCtx.createAnalyser(); micAn.fftSize=256;
         micCtx.createMediaStreamSource(micStream).connect(micAn);
